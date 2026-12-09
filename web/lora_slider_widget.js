@@ -11,7 +11,7 @@ import { findPreset, parseStrengthHints, parseUsageTipsRange, presetKey } from "
  *
  * Per-row state (serialized into the widget value):
  *   { name, modelName, displayName, filePath, value, min, max, step,
- *     lowLabel, highLabel, active, locked, triggerWords }
+ *     lowLabel, highLabel, active, locked }
  *   - name: LM-style relative path WITHOUT extension ("folder/file"); this is what
  *           goes into the LORA_STACK and is re-resolved by LM's Lora Loader.
  */
@@ -151,7 +151,6 @@ function normalizeRow(raw) {
   row.highLabel = row.highLabel != null ? String(row.highLabel) : DEFAULTS.highLabel;
   row.active = row.active !== false;
   row.locked = row.locked === true;
-  row.triggerWords = row.triggerWords || "";
   return row;
 }
 
@@ -207,7 +206,11 @@ async function autofillRowFromMetadata(row, presets) {
   try {
     const preset = findPreset(presets, row.name) || {};
     const card = await resolveCard(row.name);
-    if (card) row.filePath = row.filePath || card.file_path || card.filePath || "";
+    if (card) {
+      row.filePath = row.filePath || card.file_path || card.filePath || "";
+      // Same title source as Pool import, whichever way the row was added.
+      if (card.model_name) row.modelName = card.model_name;
+    }
 
     const applyRange = (range, source) => {
       row.min = range.min;
@@ -339,7 +342,29 @@ function createSlidersWidget(node, inputName) {
   emptyEl.textContent = "No LoRAs yet — use “+ Add LoRAs” or connect a Lora Pool and click “Import from Pool”.";
   container.appendChild(emptyEl);
 
+  // Natural height of the widget's content; the frontend reads it through getMinHeight.
+  // Measured from children because the container itself is squeezed to the node's size.
+  let contentHeight = 160;
+  function measureContent() {
+    // Hidden or not yet laid out at full width (the toolbar would wrap one button per
+    // line and read far too tall): keep the last good value.
+    if (container.offsetWidth < 400) return contentHeight;
+    const kids = [...container.children].filter((el) => el.style.display !== "none");
+    contentHeight = kids.reduce((sum, el) => sum + el.offsetHeight, 0) + 6 * (kids.length - 1) + 16;
+    return contentHeight;
+  }
+
+  // Fit the node to its content: always grow so nothing spills past the bottom edge,
+  // and shrink back only while the height is still the one we set (the user has not
+  // resized the node by hand since).
+  let autoHeight = null;
   function refreshSize() {
+    measureContent();
+    const need = node.computeSize()[1];
+    if (need > node.size[1] || (autoHeight !== null && node.size[1] === autoHeight)) {
+      node.setSize([node.size[0], need]);
+      autoHeight = node.size[1];
+    }
     node.setDirtyCanvas(true, true);
   }
 
@@ -513,6 +538,7 @@ function createSlidersWidget(node, inputName) {
     b.className = "ls-icon";
     b.textContent = glyph;
     b.title = title;
+    b.setAttribute("aria-label", title);
     b.onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -670,6 +696,13 @@ function createSlidersWidget(node, inputName) {
 
   toolbarSeparator();
 
+  for (const [label, on] of [["Enable all", true], ["Disable all", false]]) {
+    toolbarButton(label, `${label.split(" ")[0]} every slider, locked ones included`, () => {
+      for (const row of rows) row.active = on;
+      render();
+      commit();
+    });
+  }
   toolbarButton("Reset", "Set all sliders to 0 (off)", () => {
     for (const row of rows) row.value = clamp(0, row.min, row.max);
     render();
@@ -787,7 +820,7 @@ function createSlidersWidget(node, inputName) {
     overlay.appendChild(box);
     document.body.appendChild(overlay);
 
-    const searchEl = box.querySelector(".ls-search");
+    const searchEl = box.querySelector("input.ls-search"); // the folder <select> shares the class
     const listEl = box.querySelector(".ls-picker-list");
     const folderEl = box.querySelector(".ls-folder");
     const countEl = box.querySelector(".ls-count");
@@ -847,6 +880,7 @@ function createSlidersWidget(node, inputName) {
         updateCount();
         return;
       }
+      const onNode = new Set(rows.map((r) => r.name));
       for (const rel of paths) {
         const name = stripExtension(String(rel)).replace(/\\/g, "/");
         if (!name) continue;
@@ -855,6 +889,16 @@ function createSlidersWidget(node, inputName) {
         rowEl.className = "ls-picker-item";
         const cb = document.createElement("input");
         cb.type = "checkbox";
+        if (onNode.has(name)) {
+          // Adding it again would be skipped anyway; say so instead of failing silently.
+          cb.checked = cb.disabled = true;
+          rowEl.classList.add("ls-picker-onnode");
+          const text = document.createElement("span");
+          text.textContent = `${name}  (already on this node)`;
+          rowEl.append(cb, text);
+          listEl.appendChild(rowEl);
+          continue;
+        }
         cb.checked = selected.has(name);
         cb.onchange = () => {
           if (cb.checked) {
@@ -972,9 +1016,14 @@ function createSlidersWidget(node, inputName) {
       return rows;
     },
     setValue(v) {
+      // commit() assigns our own array back; copying it would orphan the row objects
+      // an in-flight auto-fill is writing to.
+      if (v === rows) return;
       rows = Array.isArray(v) ? v.map(normalizeRow) : [];
       render();
+      requestAnimationFrame(refreshSize);
     },
+    getMinHeight: () => contentHeight,
     serialize: true,
     hideOnZoom: false,
   });
@@ -983,7 +1032,8 @@ function createSlidersWidget(node, inputName) {
   widget.onRemove = () => container.remove();
 
   render();
-  return { widget, minWidth: 480, minHeight: 160 };
+  requestAnimationFrame(refreshSize); // the container has no layout until it is attached
+  return { widget, minWidth: 480 };
 }
 
 // ===========================================================================
