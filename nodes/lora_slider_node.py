@@ -60,21 +60,6 @@ def _random_in_range(low: float, high: float, step: float) -> float:
     return _clamp(_snap(random.uniform(lo, hi), lo, step), lo, hi)
 
 
-def _trigger_words_to_list(raw: Any) -> List[str]:
-    """Trigger words may be stored as a comma-separated string or a list."""
-    if not raw:
-        return []
-    if isinstance(raw, str):
-        parts = raw.split(",")
-    elif isinstance(raw, (list, tuple)):
-        parts = []
-        for item in raw:
-            parts.extend(str(item).split(","))
-    else:
-        return []
-    return [p.strip() for p in parts if p and p.strip()]
-
-
 class LoraSliderLM:
     """Manual + randomizable per-LoRA strength sliders -> LORA_STACK."""
 
@@ -109,8 +94,9 @@ class LoraSliderLM:
             },
         }
 
-    RETURN_TYPES = ("LORA_STACK", "STRING")
-    RETURN_NAMES = ("LORA_STACK", "trigger_words")
+    # No trigger_words output: LoRA Manager's Lora Loader adds them for every stacked LoRA.
+    RETURN_TYPES = ("LORA_STACK",)
+    RETURN_NAMES = ("LORA_STACK",)
     FUNCTION = "build"
     OUTPUT_NODE = False
 
@@ -150,12 +136,10 @@ class LoraSliderLM:
         randomize_active_each_run: bool = False,
         randomize_strength_each_run: bool = False,
         pool_config: Any = None,
-    ) -> Tuple[List, str]:
+    ) -> Tuple[List]:
         sliders = _unwrap_sliders(sliders)
 
         lora_stack: List[Tuple[str, float, float]] = []
-        collected_words: List[str] = []
-        seen_words = set()
 
         for entry in sliders:
             if not isinstance(entry, dict):
@@ -192,16 +176,5 @@ class LoraSliderLM:
 
             lora_stack.append((name, value, clip_value))
 
-            for word in _trigger_words_to_list(entry.get("triggerWords")):
-                key = word.lower()
-                if key not in seen_words:
-                    seen_words.add(key)
-                    collected_words.append(word)
-
-        trigger_words = ", ".join(collected_words)
-        logger.debug(
-            "LoraSliderLM: emitting %d active lora(s); %d trigger word(s)",
-            len(lora_stack),
-            len(collected_words),
-        )
-        return (lora_stack, trigger_words)
+        logger.debug("LoraSliderLM: emitting %d active lora(s)", len(lora_stack))
+        return (lora_stack,)

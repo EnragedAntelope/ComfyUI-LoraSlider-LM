@@ -6,19 +6,18 @@ from nodes.lora_slider_node import LoraSliderLM
 
 
 def build(sliders, pool_config=None, **kwargs):
-    return LoraSliderLM().build(sliders, pool_config=pool_config, **kwargs)
+    return LoraSliderLM().build(sliders, pool_config=pool_config, **kwargs)[0]
 
 
 def test_basic_active_slider_emits_tuple():
-    stack, words = build([
+    stack = build([
         {"name": "folder/lora_a", "value": 1.5, "min": -3, "max": 3, "active": True},
     ])
     assert stack == [("folder/lora_a", 1.5, 1.5)]
-    assert words == ""
 
 
 def test_display_name_does_not_replace_file_name_and_order_is_preserved():
-    stack, _ = build([
+    stack = build([
         {"name": "folder/second", "displayName": "Friendly B", "value": 1},
         {"name": "folder/first", "displayName": "Friendly A", "value": 0.5},
     ])
@@ -29,7 +28,7 @@ def test_display_name_does_not_replace_file_name_and_order_is_preserved():
 
 
 def test_inactive_slider_excluded():
-    stack, _ = build([
+    stack = build([
         {"name": "a", "value": 1.0, "active": False},
         {"name": "b", "value": 1.0, "active": True},
     ])
@@ -37,7 +36,7 @@ def test_inactive_slider_excluded():
 
 
 def test_value_clamped_to_min_max():
-    stack, _ = build([
+    stack = build([
         {"name": "hi", "value": 99, "min": -3, "max": 2.5, "active": True},
         {"name": "lo", "value": -99, "min": -3, "max": 2.5, "active": True},
     ])
@@ -45,7 +44,7 @@ def test_value_clamped_to_min_max():
 
 
 def test_min_max_supplied_reversed_is_tolerated():
-    stack, _ = build([
+    stack = build([
         {"name": "x", "value": 5, "min": 3, "max": -3, "active": True},
     ])
     # Range normalized to [-3, 3]; value 5 clamps to 3.
@@ -53,7 +52,7 @@ def test_min_max_supplied_reversed_is_tolerated():
 
 
 def test_zero_value_is_skipped():
-    stack, _ = build([
+    stack = build([
         {"name": "zero", "value": 0, "min": -3, "max": 3, "active": True},
         {"name": "nonzero", "value": -1.2, "min": -3, "max": 3, "active": True},
     ])
@@ -61,37 +60,27 @@ def test_zero_value_is_skipped():
 
 
 def test_separate_clip_strength_respected():
-    stack, _ = build([
+    stack = build([
         {"name": "x", "value": 1.0, "clipStrength": 0.4, "min": -3, "max": 3, "active": True},
     ])
     assert stack == [("x", 1.0, 0.4)]
 
 
-def test_trigger_words_aggregated_and_deduped():
-    stack, words = build([
-        {"name": "a", "value": 1, "active": True, "triggerWords": "slender, thin"},
-        {"name": "b", "value": 1, "active": True, "triggerWords": ["Thin", "tall"]},
-    ])
-    assert len(stack) == 2
-    # "thin"/"Thin" deduped case-insensitively; first-seen casing kept.
-    assert words == "slender, thin, tall"
-
-
 def test_wrapped_value_format_supported():
-    stack, _ = build({"__value__": [{"name": "a", "value": 1, "active": True}]})
+    stack = build({"__value__": [{"name": "a", "value": 1, "active": True}]})
     assert stack == [("a", 1.0, 1.0)]
 
 
 def test_garbage_entries_ignored():
-    stack, _ = build([None, 42, {"value": 1, "active": True}, {"name": "ok", "value": 1, "active": True}])
+    stack = build([None, 42, {"value": 1, "active": True}, {"name": "ok", "value": 1, "active": True}])
     # entry with no name skipped; only "ok" survives
     assert stack == [("ok", 1.0, 1.0)]
 
 
 def test_empty_and_non_list_inputs():
-    assert build([]) == ([], "")
-    assert build(None) == ([], "")
-    assert build("nonsense") == ([], "")
+    assert build([]) == []
+    assert build(None) == []
+    assert build("nonsense") == []
 
 
 def test_input_types_shape():
@@ -101,7 +90,7 @@ def test_input_types_shape():
     assert it["required"]["randomize_active_each_run"][0] == "BOOLEAN"
     assert it["required"]["randomize_strength_each_run"][0] == "BOOLEAN"
     assert it["optional"]["pool_config"][0] == "POOL_CONFIG"
-    assert LoraSliderLM.RETURN_TYPES == ("LORA_STACK", "STRING")
+    assert LoraSliderLM.RETURN_TYPES == ("LORA_STACK",)
 
 
 # --- each-run randomization ------------------------------------------------
@@ -113,7 +102,7 @@ def test_randomize_strength_each_run_stays_in_range_and_respects_lock():
         {"name": "locked", "value": 1.0, "min": -3, "max": 3, "active": True, "locked": True},
     ]
     for _ in range(50):
-        stack, _w = build(rows, randomize_strength_each_run=True)
+        stack = build(rows, randomize_strength_each_run=True)
         by_name = {n: (m, c) for (n, m, c) in stack}
         # locked slider always emits its fixed value
         assert by_name["locked"] == (1.0, 1.0)
@@ -129,7 +118,7 @@ def test_randomize_active_each_run_never_disables_locked():
     ]
     seen_free_absent = False
     for _ in range(50):
-        stack, _w = build(rows, randomize_active_each_run=True)
+        stack = build(rows, randomize_active_each_run=True)
         names = {n for (n, _m, _c) in stack}
         # locked-on slider is always present
         assert "locked_on" in names

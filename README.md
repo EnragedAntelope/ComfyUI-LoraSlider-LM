@@ -33,6 +33,11 @@ at a time.
     queued run (great for batch variation);
   - 🔒 **lock** any slider and it is **never** touched by any randomize (manual or
     each-run).
+- **Enable all / Disable all** switch every slider on or off at once (locked ones too).
+- The node resizes to fit its sliders as you add or remove them; once you resize it by
+  hand it only grows (when content would otherwise spill out).
+- **Trigger words:** use the `trigger_words` output of LoRA Manager's Lora Loader; it
+  adds the trigger words of every LoRA in the stack, so this node has no such output.
 - **Uses the strength range you set in LoRA Manager.** If a LoRA has a Strength Min/Max
   (or strength range) in LM's usage tips, a newly added slider takes that range.
 - **Slider presets: range, end labels and display name remembered per LoRA.** See
@@ -45,7 +50,7 @@ at a time.
   found the slider keeps its defaults. Always editable via the per-row gear dialog.
 - **Re-apply presets** re-reads all of the above for every unlocked slider already on
   the node (for example after you add presets or change a range in LM).
-- Outputs a standard **`LORA_STACK`** (+ aggregated `trigger_words`) that plugs
+- Outputs a standard **`LORA_STACK`** that plugs
   straight into LM's **Lora Loader (LoraManager)**.
 
 ## Install
@@ -99,7 +104,7 @@ Three ways to get presets:
 
 ```
 Lora Pool (LoraManager) ──POOL_CONFIG──▶ LoRA Slider ──LORA_STACK──▶ Lora Loader (LoraManager) ──▶ KSampler
-                                              └────────▶ trigger_words (STRING)
+                                                                     (its trigger_words output covers the stack)
 ```
 
 ## How it stays decoupled from LoRA Manager
