@@ -173,6 +173,14 @@ export function presetKey(name) {
   return String(name || "").replace(/\\/g, "/").split("/").pop().replace(/\.(safetensors|ckpt|pt|bin)$/i, "").toLowerCase();
 }
 
+// Stores `preset` for `name`, dropping any older key for the same file (hand-written and
+// generated keys keep their case), since findPreset would return that one first.
+export function setPreset(presets, name, preset) {
+  const key = presetKey(name);
+  for (const k of Object.keys(presets)) if (presetKey(k) === key) delete presets[k];
+  presets[key] = preset;
+}
+
 // Returns the usable fields of the preset for `name`, or null. Bad fields are dropped.
 export function findPreset(presets, name) {
   const key = presetKey(name);

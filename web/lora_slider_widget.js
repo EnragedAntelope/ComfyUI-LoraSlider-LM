@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { findPreset, parseStrengthHints, parseUsageTipsRange, presetKey } from "./strength_parser.js";
+import { findPreset, parseStrengthHints, parseUsageTipsRange, setPreset } from "./strength_parser.js";
 
 /*
  * LoRA Slider (LoraManager) — front-end widget.
@@ -137,6 +137,13 @@ function runWithConcurrency(items, worker, concurrency, onProgress) {
   });
 }
 
+// A pasted <lora:name:model:clip> keeps its own clip strength only until the slider is
+// moved: the widget has no clip control, so an old value would stay stuck out of sight.
+function setStrength(row, value) {
+  row.value = value;
+  delete row.clipStrength;
+}
+
 function normalizeRow(raw) {
   const row = Object.assign({}, raw);
   row.name = row.name || "";
@@ -165,12 +172,11 @@ async function resolveCard(name) {
     `/api/lm/loras/list?page=1&page_size=100&search=${encodeURIComponent(leaf)}`
   );
   const items = (data && (data.items || data.data || data.loras)) || [];
-  for (const card of items) {
-    if (nameFromCard(card) === name || stripExtension(card.file_name || "") === leaf) {
-      return card;
-    }
-  }
-  return null;
+  return (
+    items.find((card) => nameFromCard(card) === name) ||
+    items.find((card) => stripExtension(card.file_name || "") === leaf) ||
+    null
+  );
 }
 
 // Slider presets live in ComfyUI's own user data folder (user/default/), read and
@@ -192,7 +198,7 @@ async function savePreset(row) {
   const presets = await readPresets(); // re-read: the file may have been edited outside ComfyUI
   const preset = { min: row.min, max: row.max, step: row.step, lowLabel: row.lowLabel, highLabel: row.highLabel };
   if (row.displayName) preset.displayName = row.displayName;
-  presets[presetKey(row.name)] = preset;
+  setPreset(presets, row.name, preset);
   const res = await api.fetchApi(`/userdata/${PRESETS_FILE}?overwrite=true`, {
     method: "POST",
     body: JSON.stringify(presets, null, 2),
@@ -466,7 +472,7 @@ function createSlidersWidget(node, inputName) {
     slider.value = String(row.value);
     slider.disabled = row.locked;
     slider.oninput = () => {
-      row.value = parseFloat(slider.value);
+      setStrength(row, parseFloat(slider.value));
       valueBox.value = row.value;
     };
     // Avoid forcing a LiteGraph redraw for every step while the native range
@@ -488,7 +494,7 @@ function createSlidersWidget(node, inputName) {
     valueBox.value = row.value;
     valueBox.onchange = () => {
       const v = clamp(parseFloat(valueBox.value) || 0, row.min, row.max);
-      row.value = v;
+      setStrength(row, v);
       valueBox.value = v;
       slider.value = String(v);
       commit();
@@ -499,7 +505,7 @@ function createSlidersWidget(node, inputName) {
     el.appendChild(
       iconButton("🎲", "Randomize this slider", () => {
         if (row.locked) return;
-        row.value = randomInRange(row.min, row.max, row.step);
+        setStrength(row, randomInRange(row.min, row.max, row.step));
         slider.value = String(row.value);
         valueBox.value = row.value;
         commit();
@@ -675,7 +681,7 @@ function createSlidersWidget(node, inputName) {
     () => {
       for (const row of rows) {
         if (row.locked) continue;
-        row.value = randomInRange(row.min, row.max, row.step);
+        setStrength(row, randomInRange(row.min, row.max, row.step));
       }
       render();
       commit();
@@ -704,7 +710,7 @@ function createSlidersWidget(node, inputName) {
     });
   }
   toolbarButton("Reset", "Set all sliders to 0 (off)", () => {
-    for (const row of rows) row.value = clamp(0, row.min, row.max);
+    for (const row of rows) setStrength(row, clamp(0, row.min, row.max));
     render();
     commit();
   });

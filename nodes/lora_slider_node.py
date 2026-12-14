@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 # A sentinel default so the node still validates if the widget value never arrives.
 _EMPTY_SLIDERS: List[Dict[str, Any]] = []
 
+_EXTENSIONS = (".safetensors", ".ckpt", ".pt", ".bin")
+
 
 def _unwrap_sliders(sliders: Any) -> List[Dict[str, Any]]:
     """Accept either a raw list or the ``{"__value__": [...]}`` wrapper that some
@@ -53,6 +55,12 @@ def _snap(value: float, low: float, step: float) -> float:
     if not step or step <= 0:
         return value
     return round(round((value - low) / step) * step + low, 4)
+
+
+def _with_extension(name: str) -> str:
+    """Stack consumers strip the extension with splitext, which would cut a bare
+    "Age_2.1_v1" down to "Age_2". LoRA Manager ignores which extension it is."""
+    return name if name.lower().endswith(_EXTENSIONS) else name + ".safetensors"
 
 
 def _random_in_range(low: float, high: float, step: float) -> float:
@@ -163,18 +171,17 @@ class LoraSliderLM:
             step = _coerce_float(entry.get("step", 0.05), 0.05)
 
             if randomize_strength_each_run and not locked:
-                value = _random_in_range(low, high, step)
+                value = clip_value = _random_in_range(low, high, step)
             else:
                 value = _clamp(_coerce_float(entry.get("value", 0.0), 0.0), low, high)
+                clip_value = _coerce_float(entry.get("clipStrength", value), value)
 
             # A slider parked at exactly 0 contributes nothing; skip to avoid loading
             # a LoRA at zero strength (matches the Flex slider's behavior).
             if value == 0:
                 continue
 
-            clip_value = _coerce_float(entry.get("clipStrength", value), value)
-
-            lora_stack.append((name, value, clip_value))
+            lora_stack.append((_with_extension(name), value, clip_value))
 
         logger.debug("LoraSliderLM: emitting %d active lora(s)", len(lora_stack))
         return (lora_stack,)
