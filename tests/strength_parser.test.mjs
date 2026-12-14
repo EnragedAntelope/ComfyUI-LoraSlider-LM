@@ -1,7 +1,7 @@
 // Run with:  node --test tests/strength_parser.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findPreset, parseStrengthHints, parseUsageTipsRange, presetKey } from "../web/strength_parser.js";
+import { findPreset, parseStrengthHints, parseUsageTipsRange, presetKey, setPreset } from "../web/strength_parser.js";
 
 test("sample Slender Slider description", () => {
   const r = parseStrengthHints(
@@ -152,4 +152,10 @@ test("presets: matched by file name, any folder, any case", () => {
   assert.equal(findPreset(presets, "junk"), null);
   assert.equal(findPreset(presets, "missing"), null);
   assert.equal(findPreset(null, "Height_v1"), null);
+});
+
+test("presets: saving replaces an entry whose key has different case", () => {
+  const presets = { Height_v1: { min: -5, max: 5 }, Other: { min: 0, max: 1 } };
+  setPreset(presets, "krea2/Height_v1", { min: -1, max: 1 });
+  assert.deepEqual(presets, { Other: { min: 0, max: 1 }, height_v1: { min: -1, max: 1 } });
 });

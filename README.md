@@ -23,7 +23,8 @@ at a time.
      **Select all shown** and untick what you do not want. Or search by name *or path*:
      include a `/` (e.g. `turbo/slider`) to match folders.
   2. **+ Text** — type names or paste `<lora:folder/name:0.8>` codes (e.g. copied from
-     the LoRA Manager UI); each becomes a slider.
+     the LoRA Manager UI); each becomes a slider. A separate clip strength
+     (`<lora:name:0.8:0.4>`) is kept until you move or randomize that slider.
   3. **Import from Pool** — connect LM's **Lora Pool** node and pull in *every* LoRA
      matched by its folder/tag filters.
 - **Set values manually** (drag the slider continuously or type a number), or **randomize**:
@@ -94,7 +95,8 @@ Three ways to get presets:
 2. **With an LLM, outside ComfyUI.** The regex parser cannot read prose like *"at
    higher strengths the waist gets implausible"*; an LLM can. `tools/slider_presets.py`
    collects the descriptions LoRA Manager already downloaded (read-only), and merges the
-   presets the LLM writes back, validated, without replacing presets you already have.
+   presets the LLM writes back, validated. Presets you already have only gain the fields
+   they lack; nothing you set is changed.
    The full procedure and the labeling rules are in
    [.claude/skills/slider-presets/SKILL.md](.claude/skills/slider-presets/SKILL.md);
    Claude Code picks that skill up on its own, any other LLM can be pointed at the file.
